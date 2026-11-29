@@ -1,0 +1,866 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="utf-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>Experanto Signal Inspector</title>
+
+<style>
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: #f4f6fa;
+    color: #18243a;
+    font: 15px system-ui, sans-serif;
+}
+
+header {
+    background: #14243c;
+    color: white;
+    padding: 28px max(24px, calc((100% - 1250px)/2));
+}
+
+header h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+}
+
+header p {
+    margin: 0;
+    color: #cbd5e1;
+}
+
+main {
+    max-width: 1300px;
+    padding: 24px;
+    margin: auto;
+}
+
+section {
+    background: white;
+    border: 1px solid #dce3ec;
+    border-radius: 12px;
+    padding: 22px;
+    margin-bottom: 20px;
+}
+
+h2 {
+    margin-top: 0;
+    font-size: 20px;
+}
+
+.metrics {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.metric {
+    background: white;
+    border: 1px solid #dce3ec;
+    border-radius: 10px;
+    padding: 18px;
+}
+
+.metric small {
+    display: block;
+    color: #64748b;
+}
+
+.metric strong {
+    display: block;
+    font-size: 25px;
+    margin-top: 8px;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: end;
+    margin-bottom: 20px;
+}
+
+label {
+    display: block;
+    font-size: 13px;
+    color: #475569;
+}
+
+select, input, button {
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font: inherit;
+    background: white;
+    color: inherit;
+}
+
+label select, label input {
+    display: block;
+    margin-top: 5px;
+}
+
+input { width: 110px; }
+
+button {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.primary {
+    background: #2458ad;
+    color: white;
+    border-color: #2458ad;
+}
+
+svg {
+    display: block;
+    width: 100%;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.table-container {
+    max-height: 450px;
+    overflow: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 11px;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: left;
+    white-space: nowrap;
+}
+
+th {
+    background: #f8fafc;
+    position: sticky;
+    top: 0;
+}
+
+tr.clickable { cursor: pointer; }
+
+tr.clickable:hover {
+    background: #eef4ff;
+}
+
+.good { color: #15803d; }
+.bad { color: #b91c1c; }
+.muted { color: #64748b; }
+
+.legend {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin: 14px 0;
+}
+
+.legend span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 7px;
+    border-radius: 2px;
+    background: var(--legend-color);
+}
+
+.note {
+    font-size: 13px;
+    color: #64748b;
+    line-height: 1.6;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>Experanto Signal Inspector</h1>
+    <p>Interactive sequence-data quality diagnostics</p>
+</header>
+
+<main>
+
+<h2 id="report-title"></h2>
+
+<div id="metrics" class="metrics"></div>
+
+<section>
+
+<h2>Interactive signal explorer</h2>
+
+<div class="controls">
+
+<label>
+    Device
+    <select id="device"></select>
+</label>
+
+<label>
+    Electrode / channel
+    <select id="channel"></select>
+</label>
+
+<label>
+    Start (seconds)
+    <input id="start" type="number" step="any">
+</label>
+
+<label>
+    End (seconds)
+    <input id="end" type="number" step="any">
+</label>
+
+<button class="primary" id="zoom">Apply zoom</button>
+<button id="reset">Reset zoom</button>
+
+</div>
+
+<p id="channel-summary"></p>
+
+<svg id="plot"
+     viewBox="0 0 1100 340"
+     aria-label="Signal and sample availability plot">
+</svg>
+
+<div class="legend">
+
+<span style="--legend-color:#2563eb">
+    Interpolated signal
+</span>
+
+<span style="--legend-color:#22c55e">
+    Finite output
+</span>
+
+<span style="--legend-color:#ef4444">
+    Nonfinite output
+</span>
+
+<span style="--legend-color:#cbd5e1">
+    No returned sample
+</span>
+
+</div>
+
+<p class="note">
+The vertical scale adapts to the selected channel
+and time window. Missing regions are never connected
+with artificial signal lines.
+</p>
+
+</section>
+
+<section>
+
+<h2>Detected missing intervals</h2>
+
+<p class="note">
+Start and end are the first and last affected
+query timestamps, not estimated physical gap boundaries.
+</p>
+
+<div class="table-container">
+
+<table>
+
+<thead>
+<tr>
+<th>Type</th>
+<th>First affected time</th>
+<th>Last affected time</th>
+<th>Query samples</th>
+</tr>
+</thead>
+
+<tbody id="gaps"></tbody>
+
+</table>
+
+</div>
+
+</section>
+
+<section>
+
+<h2>All channel quality metrics</h2>
+
+<div class="controls">
+
+<label>
+    Filter channels
+    <select id="filter">
+        <option value="all">All channels</option>
+        <option value="affected">Affected channels</option>
+        <option value="missing">Entirely unavailable</option>
+        <option value="healthy">Fully finite</option>
+    </select>
+</label>
+
+<button id="download">Export metrics CSV</button>
+
+</div>
+
+<div class="table-container">
+
+<table>
+
+<thead>
+<tr>
+<th>Device</th>
+<th>Channel</th>
+<th>Finite</th>
+<th>Nonfinite</th>
+<th>Unavailable</th>
+<th>Coverage</th>
+<th>Intervals</th>
+</tr>
+</thead>
+
+<tbody id="channels"></tbody>
+
+</table>
+
+</div>
+
+</section>
+
+<p class="note">
+This is a research prototype. Finite values may be
+interpolated estimates rather than direct observations.
+Common time coverage does not establish physical clock
+synchronisation or guarantee physiological signal quality.
+</p>
+
+</main>
+
+<script>
+
+const data = __PAYLOAD__;
+
+const $ = id => document.getElementById(id);
+
+const timestamps = data.timestamps;
+
+const tMin = timestamps[0];
+const tMax = timestamps[timestamps.length - 1];
+
+const ns = "http://www.w3.org/2000/svg";
+
+function element(tag, text) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+function svgElement(tag, attributes, text) {
+    const node = document.createElementNS(ns, tag);
+
+    Object.entries(attributes).forEach(([key, value]) => {
+        node.setAttribute(key, value);
+    });
+
+    if (text !== undefined) node.textContent = text;
+
+    return node;
+}
+
+function appendRow(target, values) {
+    const row = element("tr");
+
+    values.forEach(value => {
+        row.appendChild(element("td", value));
+    });
+
+    target.appendChild(row);
+
+    return row;
+}
+
+$("report-title").textContent = data.title;
+
+const summaryItems = [
+    ["Devices", data.summary.devices],
+    ["Channels", data.summary.channels],
+    ["Query timestamps", data.summary.timestamps],
+    ["Common coverage", data.summary.common_returned + "%"],
+    ["Fully finite time points",
+        data.summary.all_channels_finite + "%"],
+    ["Unavailable channels", data.summary.missing_channels],
+    ["Missing intervals", data.summary.gap_count]
+];
+
+summaryItems.forEach(([label, value]) => {
+    const card = element("div");
+    card.className = "metric";
+
+    card.appendChild(element("small", label));
+    card.appendChild(element("strong", value));
+
+    $("metrics").appendChild(card);
+});
+
+data.devices.forEach((device, index) => {
+    const option = element("option", device.name);
+    option.value = index;
+    $("device").appendChild(option);
+});
+
+function currentDevice() {
+    return data.devices[Number($("device").value)];
+}
+
+function currentChannel() {
+    return currentDevice().channels[
+        Number($("channel").value)
+    ];
+}
+
+function populateChannels() {
+
+    $("channel").replaceChildren();
+
+    currentDevice().channels.forEach((channel, index) => {
+
+        const label = channel.label +
+            (channel.entirely_missing ? " — unavailable" : "");
+
+        const option = element("option", label);
+
+        option.value = index;
+
+        $("channel").appendChild(option);
+    });
+}
+
+function resetZoom() {
+    $("start").value = tMin;
+    $("end").value = tMax;
+}
+
+function renderGaps(channel) {
+
+    $("gaps").replaceChildren();
+
+    if (!channel.gaps.length) {
+        appendRow(
+            $("gaps"),
+            ["No missing intervals", "—", "—", "0"]
+        );
+        return;
+    }
+
+    channel.gaps.forEach(gap => {
+
+        const row = appendRow($("gaps"), [
+            gap.type,
+            gap.start.toFixed(6) + " s",
+            gap.end.toFixed(6) + " s",
+            gap.samples
+        ]);
+
+        row.className = "clickable";
+
+        row.addEventListener("click", () => {
+
+            const duration = Math.max(
+                gap.end - gap.start,
+                0.1
+            );
+
+            const margin = Math.max(
+                duration * 0.15,
+                0.05
+            );
+
+            $("start").value = Math.max(
+                tMin,
+                gap.start - margin
+            );
+
+            $("end").value = Math.min(
+                tMax,
+                gap.end + margin
+            );
+
+            render();
+        });
+    });
+}
+
+function renderPlot(channel) {
+
+    const svg = $("plot");
+
+    svg.replaceChildren();
+
+    const start = Math.max(
+        tMin, Number($("start").value)
+    );
+
+    const end = Math.min(
+        tMax, Number($("end").value)
+    );
+
+    if (
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start >= end
+    ) {
+        svg.appendChild(svgElement("text", {
+            x: 550,
+            y: 150,
+            "text-anchor": "middle"
+        }, "Choose a valid time range"));
+
+        return;
+    }
+
+    const selected = [];
+
+    timestamps.forEach((time, i) => {
+        if (time >= start && time <= end) {
+            selected.push(i);
+        }
+    });
+
+    const finite = selected
+        .filter(i => channel.status[i] === 2)
+        .map(i => channel.values[i]);
+
+    const L = 90;
+    const R = 1070;
+    const T = 25;
+    const B = 255;
+
+    const x = time =>
+        L + (time - start) / (end - start) * (R - L);
+
+    let low = finite.length ? Math.min(...finite) : -1;
+    let high = finite.length ? Math.max(...finite) : 1;
+
+    if (low === high) {
+        low -= 0.5;
+        high += 0.5;
+    }
+
+    const y = value =>
+        B - (value - low) / (high - low) * (B - T);
+
+    for (let i = 0; i <= 5; i++) {
+
+        const value = low + (high - low) * i / 5;
+
+        const position = y(value);
+
+        svg.appendChild(svgElement("line", {
+            x1: L, x2: R,
+            y1: position, y2: position,
+            stroke: "#e2e8f0"
+        }));
+
+        svg.appendChild(svgElement("text", {
+            x: L - 9,
+            y: position + 4,
+            "text-anchor": "end",
+            "font-size": 12,
+            fill: "#64748b"
+        }, value.toPrecision(4)));
+    }
+
+    for (let i = 0; i <= 5; i++) {
+
+        const time = start + (end - start) * i / 5;
+
+        svg.appendChild(svgElement("text", {
+            x: x(time),
+            y: 315,
+            "text-anchor": "middle",
+            "font-size": 12,
+            fill: "#64748b"
+        }, time.toFixed(3) + " s"));
+    }
+
+    const colours = {
+        0: "#cbd5e1",
+        1: "#ef4444",
+        2: "#22c55e"
+    };
+
+    let previousCode = null;
+    let runStart = null;
+    let runEnd = null;
+
+    function drawRun() {
+
+        if (runStart === null) return;
+
+        const left = runStart === 0
+            ? timestamps[runStart]
+            : (timestamps[runStart - 1] +
+               timestamps[runStart]) / 2;
+
+        const right = runEnd === timestamps.length - 1
+            ? timestamps[runEnd]
+            : (timestamps[runEnd] +
+               timestamps[runEnd + 1]) / 2;
+
+        const x1 = x(Math.max(start, left));
+        const x2 = x(Math.min(end, right));
+
+        const width = Math.max(1, x2 - x1);
+
+        svg.appendChild(svgElement("rect", {
+            x: x1,
+            y: 273,
+            width: width,
+            height: 15,
+            fill: colours[previousCode]
+        }));
+
+        if (previousCode !== 2) {
+
+            svg.appendChild(svgElement("rect", {
+                x: x1,
+                y: T,
+                width: width,
+                height: B - T,
+                fill: colours[previousCode],
+                opacity: 0.12
+            }));
+        }
+    }
+
+    selected.forEach(i => {
+
+        const code = channel.status[i];
+
+        if (code !== previousCode) {
+
+            drawRun();
+
+            runStart = i;
+            previousCode = code;
+        }
+
+        runEnd = i;
+    });
+
+    drawRun();
+
+    let path = "";
+    let connected = false;
+
+    selected.forEach(i => {
+
+        if (channel.status[i] !== 2) {
+            connected = false;
+            return;
+        }
+
+        path += (
+            connected ? " L " : " M "
+        ) + x(timestamps[i]) + " " + y(channel.values[i]);
+
+        if (!connected) {
+
+            svg.appendChild(svgElement("circle", {
+                cx: x(timestamps[i]),
+                cy: y(channel.values[i]),
+                r: 1.7,
+                fill: "#2563eb"
+            }));
+        }
+
+        connected = true;
+    });
+
+    svg.appendChild(svgElement("path", {
+        d: path,
+        fill: "none",
+        stroke: "#2563eb",
+        "stroke-width": 1.3
+    }));
+
+    if (!finite.length) {
+
+        svg.appendChild(svgElement("text", {
+            x: 580,
+            y: 140,
+            "text-anchor": "middle",
+            fill: "#b91c1c",
+            "font-size": 16
+        }, "No finite values in selected window"));
+    }
+}
+
+function render() {
+
+    const channel = currentChannel();
+
+    $("channel-summary").textContent =
+        channel.label +
+        " | Finite coverage: " + channel.coverage + "%" +
+        " | Nonfinite samples: " + channel.nonfinite +
+        " | Unavailable samples: " + channel.unavailable;
+
+    renderPlot(channel);
+    renderGaps(channel);
+}
+
+function renderTable() {
+
+    $("channels").replaceChildren();
+
+    const filter = $("filter").value;
+
+    data.devices.forEach((device, deviceIndex) => {
+
+        device.channels.forEach((channel, channelIndex) => {
+
+            if (
+                filter === "affected" &&
+                (channel.nonfinite === 0 && channel.unavailable === 0)
+            ) return;
+
+            if (
+                filter === "missing" &&
+                !channel.entirely_missing
+            ) return;
+
+            if (
+                filter === "healthy" &&
+                (channel.nonfinite > 0 || channel.unavailable > 0)
+            ) return;
+
+            const row = appendRow($("channels"), [
+                device.name,
+                channel.label,
+                channel.finite,
+                channel.nonfinite,
+                channel.unavailable,
+                channel.coverage + "%",
+                channel.gaps.length
+            ]);
+
+            row.className = "clickable";
+
+            row.cells[5].className =
+                (channel.nonfinite === 0 && channel.unavailable === 0)
+                    ? "good"
+                    : "bad";
+
+            row.addEventListener("click", () => {
+
+                $("device").value = deviceIndex;
+
+                populateChannels();
+
+                $("channel").value = channelIndex;
+
+                resetZoom();
+                render();
+
+                $("plot").scrollIntoView({
+                    behavior: "smooth",
+                    block: "center"
+                });
+            });
+        });
+    });
+}
+
+function csvCell(value) {
+
+    return '"' +
+        String(value).replace(/"/g, '""') +
+        '"';
+}
+
+$("download").addEventListener("click", () => {
+
+    const rows = [[
+        "device",
+        "channel",
+        "finite",
+        "nonfinite",
+        "unavailable",
+        "coverage_percent",
+        "missing_intervals"
+    ]];
+
+    data.devices.forEach(device => {
+
+        device.channels.forEach(channel => {
+
+            rows.push([
+                device.name,
+                channel.label,
+                channel.finite,
+                channel.nonfinite,
+                channel.unavailable,
+                channel.coverage,
+                channel.gaps.length
+            ]);
+        });
+    });
+
+    const csv = rows
+        .map(row => row.map(csvCell).join(","))
+        .join("\n");
+
+    const url = URL.createObjectURL(
+        new Blob([csv], {type: "text/csv"})
+    );
+
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "experanto_channel_quality.csv";
+    link.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+$("device").addEventListener("change", () => {
+    populateChannels();
+    render();
+});
+
+$("channel").addEventListener("change", render);
+
+$("zoom").addEventListener("click", render);
+
+$("reset").addEventListener("click", () => {
+    resetZoom();
+    render();
+});
+
+$("filter").addEventListener("change", renderTable);
+
+populateChannels();
+resetZoom();
+render();
+renderTable();
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "experanto-signal-inspector-prototype"
+version = "0.1.0"
+description = "Research prototype for sequence-data diagnostics using Experanto"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "experanto"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+signal_inspector = ["template.html"]
